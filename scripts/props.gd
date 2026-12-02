@@ -3,6 +3,9 @@ extends Node2D
 ##   "lantern" - your red 福 lantern; sways when struck, cracks, bursts open and drops bamboo
 ##   "bamboo"  - a glowing bamboo stick to collect (pulled toward Flute when he's close)
 ##   "goal"    - the bamboo gate at the end of a level
+##   "crossbow" - a weapon pick-up: Flute's STAFF button shoots bolts until they run out
+##   "catapult" - the bamboo catapult (from the 3D model) at the end of level 1:
+##               walk into it and it flings Flute up to the sky level
 
 var kind := "bamboo"
 var bob_phase := 0.0
@@ -21,6 +24,8 @@ var _broken := false
 var _break_t := 0.0
 
 const LANTERN_HP := 3
+const CROSSBOW_BOLTS := 12
+const CATAPULT_W := 3.8 * 96.0       # on-screen width of the catapult
 
 
 func _ready() -> void:
@@ -64,6 +69,35 @@ func _ready() -> void:
 			_area.collision_layer = 0
 			_area.collision_mask = 1 << 1
 			_area.body_entered.connect(_on_goal)
+		"crossbow":
+			r.size = Vector2(110, 110)
+			_area.collision_layer = 0
+			_area.collision_mask = 1 << 1
+			_area.body_entered.connect(_grab_crossbow)
+			var add2 := CanvasItemMaterial.new()
+			add2.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
+			_glow = Sprite2D.new()
+			_glow.texture = glow_texture()
+			_glow.material = add2
+			_glow.modulate = Color(1.0, 0.85, 0.4, 0.5)
+			_glow.scale = Vector2(1.2, 1.2)
+			add_child(_glow)
+		"catapult":
+			# picture rendered from the catapult .glb; this node sits where its wheels touch the ground
+			_sprite = Sprite2D.new()
+			_sprite.texture = load("res://art/props/catapult.png")
+			var k := CATAPULT_W / float(_sprite.texture.get_width())
+			_sprite.scale = Vector2(k, k)
+			_sprite.centered = false
+			_sprite.offset = Vector2(-_sprite.texture.get_width() * 0.5, -_sprite.texture.get_height())
+			_sprite.z_index = -5
+			add_child(_sprite)
+			var h := _sprite.texture.get_height() * k
+			r.size = Vector2(CATAPULT_W * 0.8, h * 0.9)
+			cs.position = Vector2(-CATAPULT_W * 0.05, -h * 0.45)
+			_area.collision_layer = 0
+			_area.collision_mask = 1 << 1
+			_area.body_entered.connect(_on_catapult)
 
 
 static func glow_texture() -> Texture2D:
@@ -110,7 +144,7 @@ func _process(delta: float) -> void:
 						_vel = _vel.move_toward(to.normalized() * 900.0, 4000.0 * delta)
 						position += _vel * delta
 			queue_redraw()
-		"goal":
+		"goal", "crossbow":
 			queue_redraw()
 
 
@@ -140,6 +174,41 @@ func _collect(body: Node) -> void:
 	queue_free()
 
 
+func _grab_crossbow(body: Node) -> void:
+	if _collected or not body.is_in_group("player"):
+		return
+	_collected = true
+	body.call("give_crossbow", CROSSBOW_BOLTS)
+	Game.sfx("pickup", 0.8, -6.0)
+	get_tree().call_group("flutte_fx", "spawn", "kill", global_position, {"color": Color(1, 0.85, 0.4)})
+	get_tree().call_group("flutte_level", "toast", "CROSSBOW!  STAFF shoots bolts (hold Up to aim up)")
+	queue_free()
+
+
+func _on_catapult(body: Node) -> void:
+	if not body.is_in_group("player") or bool(body.get("dead")):
+		return
+	_area.set_deferred("monitoring", false)
+	get_tree().call_group("flutte_level", "launch_catapult", self)
+
+
+## where Flute sits before he is flung (the woven basket at the end of the arm)
+func basket_pos() -> Vector2:
+	var k := CATAPULT_W / float(_sprite.texture.get_width())
+	var w := _sprite.texture.get_width() * k
+	var h := _sprite.texture.get_height() * k
+	return global_position + Vector2(-w * 0.34, -h * 0.78)
+
+
+## the arm snaps: a quick jolt of the whole catapult
+func fire() -> void:
+	var tw := create_tween()
+	tw.tween_property(_sprite, "rotation", 0.12, 0.08)
+	tw.tween_property(_sprite, "rotation", -0.05, 0.12)
+	tw.tween_property(_sprite, "rotation", 0.0, 0.2)
+	get_tree().call_group("flutte_fx", "spawn", "puff", global_position + Vector2(-60, -20))
+
+
 func _on_goal(body: Node) -> void:
 	if not body.is_in_group("player"):
 		return
@@ -149,6 +218,20 @@ func _on_goal(body: Node) -> void:
 
 func _draw() -> void:
 	match kind:
+		"crossbow":
+			# a crossbow spinning slowly in a golden glow
+			var bob := sin(_t * 2.5) * 8.0
+			draw_set_transform(Vector2(0, bob), sin(_t * 1.5) * 0.25, Vector2(1.6, 1.6))
+			draw_line(Vector2(-30, 0), Vector2(30, 0), Color(0.35, 0.18, 0.06), 12.0)
+			draw_line(Vector2(-30, -2), Vector2(30, -2), Color(0.8, 0.55, 0.25), 5.0)
+			draw_arc(Vector2(14, 0), 30.0, -1.2, 1.2, 16, Color(0.3, 0.15, 0.05), 8.0)
+			draw_line(Vector2(25, -28), Vector2(4, 0), Color(1, 1, 0.9), 2.5)
+			draw_line(Vector2(25, 28), Vector2(4, 0), Color(1, 1, 0.9), 2.5)
+			draw_line(Vector2(4, 0), Vector2(46, 0), Color(0.85, 0.85, 0.9), 3.0)
+			draw_colored_polygon(PackedVector2Array([Vector2(46, -6), Vector2(58, 0), Vector2(46, 6)]), Color(0.9, 0.9, 0.95))
+			draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+			if _glow:
+				_glow.position = Vector2(0, bob)
 		"bamboo":
 			var bob := sin(_t * 3.0) * 6.0
 			var a := Vector2(-8, 26 + bob).rotated(0.35)

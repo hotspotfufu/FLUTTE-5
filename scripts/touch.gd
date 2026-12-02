@@ -23,13 +23,14 @@ func _ready() -> void:
 	_draw.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_draw.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_draw)
-	# one row along the bottom-right: STAFF, TAIL, DASH, then a bigger JUMP; HEAL above
+	# one row along the bottom-right: STAFF, TAIL, DASH, then a bigger JUMP; HEAL and BALL above
 	_buttons = [
 		["attack", Vector2(830, 125), 78.0, "STAFF", Color(0.25, 0.6, 0.35)],
 		["tail", Vector2(640, 125), 78.0, "TAIL", Color(0.65, 0.4, 0.35)],
 		["dash", Vector2(450, 125), 78.0, "DASH", Color(0.85, 0.3, 0.3)],
 		["jump", Vector2(235, 140), 96.0, "JUMP", Color(0.3, 0.5, 0.85)],
 		["heal", Vector2(235, 350), 60.0, "HEAL", Color(0.4, 0.75, 0.3)],
+		["ball", Vector2(450, 320), 66.0, "BALL", Color(0.95, 0.6, 0.15)],
 	]
 
 

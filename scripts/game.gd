@@ -5,7 +5,7 @@ extends Node
 signal health_changed
 signal bamboo_changed
 
-const LEVEL_COUNT := 5
+const LEVEL_COUNT := 6
 const HEAL_COST := 10          # bamboo spent to heal
 const HEAL_AMOUNT := 30
 
@@ -111,6 +111,9 @@ func _setup_input() -> void:
 	_add("tail", [KEY_V, KEY_I], [JOY_BUTTON_Y])
 	_add("heal", [KEY_F, KEY_Q], [JOY_BUTTON_LEFT_SHOULDER])
 	_add("pause", [KEY_ESCAPE, KEY_P], [JOY_BUTTON_START])
+	_add("ball", [KEY_E, KEY_R, KEY_B], [JOY_BUTTON_RIGHT_STICK, JOY_BUTTON_LEFT_STICK])
+	_add_axis("ball", JOY_AXIS_TRIGGER_RIGHT, 1.0)
+	_add_axis("ball", JOY_AXIS_TRIGGER_LEFT, 1.0)
 	_add_axis("move_left", JOY_AXIS_LEFT_X, -1.0)
 	_add_axis("move_right", JOY_AXIS_LEFT_X, 1.0)
 	_add_axis("move_up", JOY_AXIS_LEFT_Y, -1.0)

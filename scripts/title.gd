@@ -27,7 +27,7 @@ func _ready() -> void:
 	_prompt.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
 	_prompt.offset_top = -180
 	_prompt.offset_bottom = -110
-	var keys := _label("Move: A/D or arrows   Jump: Space   Staff: X (hold Up = up-slash)   Tail spin: V (Down in air = bounce)   Dash: C / Shift   Heal: hold F", 26, Color(0.92, 0.92, 1.0))
+	var keys := _label("Move: A/D or arrows   Jump: Space   Staff: X (hold Up = up-slash)   Tail spin: V (Down in air = bounce)   Dash: C / Shift   Heal: hold F   Ball: E", 26, Color(0.92, 0.92, 1.0))
 	keys.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
 	keys.offset_top = -95
 	keys.offset_bottom = -40

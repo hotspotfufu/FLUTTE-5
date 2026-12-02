@@ -4,6 +4,10 @@ extends CharacterBody2D
 ##   STAFF slash (forward, or hold Up for an upward slash),
 ##   TAIL spin (all around him; Down + attack in the air = tail-spin bounce / pogo),
 ##   swimming in water, hold HEAL to turn 10 bamboo into health,
+##   BALL: curl up into his hat-ball and roll fast; rolling into enemies or landing on
+##     them hurts them, he can jump (and double jump) as a ball; getting hurt knocks him
+##     out of the ball (hurt animation + fall back). STAFF or TAIL also pops him out.
+##   CROSSBOW (pick-up): while he has bolts, STAFF shoots them (hold Up to shoot upward),
 ##   idle fidgets now and then when he stands still.
 ## Layers: 1 world, 2 player, 3 enemies, 4 enemy attacks, 6 hazards.
 
@@ -38,6 +42,17 @@ const SWIM_GRAVITY := 0.25
 const SWIM_SINK := 2.6 * M
 const SWIM_STROKE := -7.5 * M
 const ART_SCALE := 1.17
+# ball form
+const BALL_R := 56.0                   # collision radius (the picture is a bit bigger: the hat)
+const BALL_SPEED := 10.5 * M
+const BALL_ACCEL := 26.0 * M
+const BALL_AIR_ACCEL := 20.0 * M
+const BALL_ROLL_FRICTION := 7.0 * M    # keeps rolling for a while when you let go
+const BALL_BOOST := 15.0 * M           # DASH while rolling = a burst of speed
+const BALL_HIT_SPEED := 3.2 * M        # this fast (or landing on them) hurts enemies
+const BALL_DAMAGE := 3
+const BALL_ART := 0.43                 # flute_ball.png is 300 px wide
+const BOLT_DAMAGE := 4
 const FIDGETS := ["fidget_look", "fidget_tail", "fidget_stretch", "fidget_bounce"]
 
 var facing := 1
@@ -47,6 +62,8 @@ var controls_locked := false
 var water_mode := false               # whole level is underwater
 var water_surface := INF              # pond levels: y of the surface (below it = water)
 var celebrating := false
+var ball := false                     # rolled up into the ball form
+var bolts := 0                        # crossbow bolts left (0 = no crossbow)
 
 var _coyote := 0.0
 var _buffer := 0.0
@@ -79,6 +96,17 @@ var _hurt_box: Area2D
 var _afterimage_t := 0.0
 var _in_water := false
 var _splash_cd := 0.0
+var _stand_shape: CollisionShape2D
+var _ball_shape: CollisionShape2D
+var _hurt_shape: RectangleShape2D
+var _hurt_cs: CollisionShape2D
+var _ball_sprite: Sprite2D
+var _ball_spin := 0.0
+var _ball_cd := 0.0
+var _ball_grace := 0.0
+var _ball_hits := {}
+var _scripted := false                # flying in / out of a level: the tween moves him
+var _bow: Node2D
 
 
 func _ready() -> void:
@@ -93,6 +121,25 @@ func _ready() -> void:
 	shape.shape = r
 	shape.position = Vector2(0, -80)
 	add_child(shape)
+	_stand_shape = shape
+	_ball_shape = CollisionShape2D.new()
+	var circ := CircleShape2D.new()
+	circ.radius = BALL_R
+	_ball_shape.shape = circ
+	_ball_shape.position = Vector2(0, -BALL_R)
+	_ball_shape.disabled = true
+	add_child(_ball_shape)
+
+	_ball_sprite = Sprite2D.new()
+	_ball_sprite.texture = load("res://art/sprites/flute_ball.png")
+	_ball_sprite.position = Vector2(0, -BALL_R - 6)
+	_ball_sprite.scale = Vector2.ONE * BALL_ART
+	_ball_sprite.visible = false
+	add_child(_ball_sprite)
+
+	_bow = Bow.new()
+	_bow.visible = false
+	add_child(_bow)
 
 	art = load("res://scripts/sprite_anim.gd").new()
 	art.character = "flute"
@@ -117,6 +164,8 @@ func _ready() -> void:
 	hr.size = Vector2(44, 130)
 	hs.shape = hr
 	hs.position = Vector2(0, -78)
+	_hurt_shape = hr
+	_hurt_cs = hs
 	_hurt_box.add_child(hs)
 	add_child(_hurt_box)
 	_last_safe = global_position
@@ -128,6 +177,8 @@ func _physics_process(delta: float) -> void:
 		velocity.y = minf(velocity.y + GRAVITY * delta, MAX_FALL)
 		velocity.x = move_toward(velocity.x, 0.0, 15.0 * M * delta)
 		move_and_slide()
+		return
+	if _scripted:
 		return
 
 	_in_water = water_mode or global_position.y - 60.0 > water_surface
@@ -143,11 +194,22 @@ func _physics_process(delta: float) -> void:
 	_knock_t = maxf(0.0, _knock_t - delta)
 	_atk_cd = maxf(0.0, _atk_cd - delta)
 	_splash_cd = maxf(0.0, _splash_cd - delta)
+	_ball_cd = maxf(0.0, _ball_cd - delta)
+	_ball_grace = maxf(0.0, _ball_grace - delta)
 	_coyote = COYOTE if on_floor else _coyote - delta
 	_buffer = BUFFER if _pressed("jump") else _buffer - delta
 	if on_floor:
 		_air_jumps = 1
 		_can_air_dash = true
+
+	# ---------------------------------------------------- ball form
+	if _pressed("ball") and _ball_cd <= 0.0 and _knock_t <= 0.0 and _heal_t <= 0.0 and not _in_water:
+		set_ball(not ball)
+	if ball and (_in_water or _pressed("attack") or _pressed("tail")):
+		set_ball(false)            # STAFF / TAIL pop him out (and the attack below still happens)
+	if ball:
+		_ball_physics(delta, on_floor, ix)
+		return
 
 	# ---------------------------------------------------- dash
 	if _pressed("dash") and _dash_cd <= 0.0 and _dash_t <= 0.0 and (on_floor or _can_air_dash or _in_water) and _heal_t <= 0.0:
@@ -256,7 +318,9 @@ func _physics_process(delta: float) -> void:
 
 	# ---------------------------------------------------- attacks
 	if _pressed("attack") and _atk_cd <= 0.0:
-		if iy > 0.5 and not on_floor:
+		if bolts > 0 and not (iy > 0.5 and not on_floor):
+			_shoot(iy < -0.5)
+		elif iy > 0.5 and not on_floor:
 			_start_attack("pogo")
 		elif iy < -0.5:
 			_start_attack("up")
@@ -294,6 +358,8 @@ func _after_move(delta: float) -> void:
 	if on_floor and _safe_t <= 0.0 and _knock_t <= 0.0:
 		_safe_t = 0.15
 		_last_safe = global_position
+	if ball:
+		_ball_hit_check()
 	_check_hurt()
 
 
@@ -417,6 +483,8 @@ func _check_hurt() -> void:
 			return
 	if _dash_t > 0.0:
 		return
+	if ball and (_ball_grace > 0.0 or _ball_attacking()):
+		return                     # a fast ball hits them instead of getting hurt
 	for b in _hurt_box.get_overlapping_bodies():
 		if b.is_in_group("enemy") and not bool(b.get("harmless")):
 			take_damage(int(b.get("contact_damage")), b.global_position)
@@ -428,6 +496,9 @@ func take_damage(amount: int, from: Vector2, hazard: bool = false) -> void:
 		return
 	if _dash_t > 0.0 and not hazard:
 		return
+	if ball:
+		set_ball(false, true)      # knocked out of the ball
+		_ball_cd = 0.8
 	Game.damage(amount)
 	_invuln = INVULN
 	_heal_t = 0.0
@@ -474,6 +545,8 @@ func _die() -> void:
 
 
 func celebrate() -> void:
+	if ball:
+		set_ball(false, true)
 	celebrating = true
 	controls_locked = true
 	velocity.x = 0.0
@@ -548,6 +621,22 @@ func _process(delta: float) -> void:
 	art.position = mid - mid.rotated(art.rotation)
 	art.flash = _flash
 	art.visible = dead or _invuln <= 0.0 or fmod(_invuln, 0.16) > 0.06
+	if ball:
+		art.visible = false
+		_ball_sprite.visible = _invuln <= 0.0 or fmod(_invuln, 0.16) > 0.06
+		if _scripted:
+			_ball_spin += delta * 16.0 * float(facing)
+		elif on_floor:
+			_ball_spin += velocity.x * delta / BALL_R
+		else:
+			_ball_spin += delta * clampf(velocity.x / BALL_R, -14.0, 14.0)
+		_ball_sprite.rotation = _ball_spin
+		_ball_sprite.scale = Vector2(BALL_ART * _squash.x, BALL_ART * _squash.y)
+		_ball_sprite.material = (art.get_child(0) as CanvasItem).material   # same white hit-flash
+	_bow.visible = bolts > 0 and not ball and not dead
+	if _bow.visible:
+		_bow.position = Vector2(facing * 38, -100)
+		_bow.scale = Vector2(float(facing), 1.0)
 
 	if _heal_t > 0.0 and randf() < 0.5:
 		_fx("heal_spark", global_position + Vector2(randf_range(-60, 60), randf_range(-170, -20)))
@@ -557,3 +646,187 @@ func _process(delta: float) -> void:
 
 func _fx(kind: String, at: Vector2, opts: Dictionary = {}) -> void:
 	get_tree().call_group("flutte_fx", "spawn", kind, at, opts)
+
+
+# ---------------------------------------------------------------- ball form
+func set_ball(on: bool, quiet: bool = false) -> void:
+	if on == ball:
+		return
+	ball = on
+	_ball_cd = 0.25
+	_ball_hits.clear()
+	_stand_shape.set_deferred("disabled", on)
+	_ball_shape.set_deferred("disabled", not on)
+	_hurt_shape.size = Vector2(100, 100) if on else Vector2(44, 130)
+	_hurt_cs.position = Vector2(0, -BALL_R) if on else Vector2(0, -78)
+	_ball_sprite.visible = on
+	_atk_t = -1.0
+	_slash_box.set_deferred("monitoring", false)
+	_heal_t = 0.0
+	_fidget = ""
+	if on:
+		_squash = Vector2(1.25, 0.75)
+		_ball_spin = 0.0
+	else:
+		_squash = Vector2(0.8, 1.2)
+		if not quiet and not is_on_floor():
+			velocity.y = minf(velocity.y, -5.0 * M)     # a little hop out of the ball
+	if not quiet:
+		Game.sfx("dash", 1.3 if on else 0.9, -8.0)
+		_fx("puff", global_position + Vector2(0, -40))
+
+
+func _ball_physics(delta: float, on_floor: bool, ix: float) -> void:
+	# roll
+	var target := ix * BALL_SPEED
+	var acc := BALL_ACCEL if on_floor else BALL_AIR_ACCEL
+	if ix == 0.0:
+		acc = BALL_ROLL_FRICTION if on_floor else AIR_ACCEL * 0.25
+	if absf(velocity.x) > BALL_SPEED and signf(velocity.x) == signf(target):
+		acc = BALL_ROLL_FRICTION       # a boost fades out slowly
+	velocity.x = move_toward(velocity.x, target, acc * delta)
+	if ix != 0.0:
+		facing = int(signf(ix))
+	# DASH = speed burst
+	if _pressed("dash") and _dash_cd <= 0.0:
+		_dash_cd = 0.6
+		velocity.x = (int(signf(ix)) if ix != 0.0 else facing) * BALL_BOOST
+		_squash = Vector2(1.3, 0.75)
+		Game.sfx("dash", 1.2, -6.0)
+		_fx("ring", global_position + Vector2(0, -BALL_R))
+	# jump / double jump as a ball
+	if _buffer > 0.0:
+		if _coyote > 0.0:
+			_jump(JUMP_VEL * 0.95)
+			_coyote = 0.0
+		elif _air_jumps > 0:
+			_air_jumps -= 1
+			_jump(DOUBLE_JUMP_VEL)
+			_fx("ring", global_position + Vector2(0, -BALL_R))
+	if Input.is_action_just_released("jump") and velocity.y < 0.0:
+		velocity.y *= JUMP_CUT
+	var g := GRAVITY if velocity.y < 0.0 else FALL_GRAVITY
+	velocity.y = minf(velocity.y + g * delta, MAX_FALL)
+	move_and_slide()
+	_after_move(delta)
+	if on_floor and absf(velocity.x) > BALL_SPEED * 0.7 and randf() < delta * 12.0:
+		_fx("puff", global_position + Vector2(-facing * 40, 0))
+
+
+func _ball_attacking() -> bool:
+	return absf(velocity.x) > BALL_HIT_SPEED or velocity.y > 4.0 * M
+
+
+func _ball_hit_check() -> void:
+	var now := Time.get_ticks_msec()
+	for b in _hurt_box.get_overlapping_bodies():
+		if not b.is_in_group("enemy") or bool(b.get("harmless")):
+			continue
+		if not _ball_attacking() and _ball_grace <= 0.0:
+			continue
+		var id := b.get_instance_id()
+		if now - int(_ball_hits.get(id, -100000)) < 350:
+			continue
+		_ball_hits[id] = now
+		var from_above := velocity.y > 2.0 * M and global_position.y < b.global_position.y + 10.0
+		var dir := Vector2.DOWN if from_above else Vector2(signf(velocity.x) if velocity.x != 0.0 else facing, 0)
+		if not bool(b.call("take_hit", BALL_DAMAGE, global_position, dir)):
+			continue
+		_ball_grace = 0.3
+		Game.hitstop(0.04)
+		Game.shake(7.0)
+		_fx("stars", global_position + Vector2(0, -BALL_R))
+		if from_above:
+			velocity.y = POGO_VEL            # bounce off them
+			_air_jumps = 1
+			_squash = Vector2(1.3, 0.75)
+		else:
+			velocity.x *= 0.75               # plough on through
+			velocity.y = minf(velocity.y, -4.0 * M)
+	for a in _hurt_box.get_overlapping_areas():
+		if a.has_meta("prop") and _ball_attacking():
+			var p: Node = a.get_meta("prop")
+			var pid := p.get_instance_id()
+			if now - int(_ball_hits.get(pid, -100000)) < 350:
+				continue
+			_ball_hits[pid] = now
+			if bool(p.call("take_hit", BALL_DAMAGE, global_position, Vector2(facing, 0))):
+				velocity.x *= 0.6
+
+
+# ---------------------------------------------------------------- crossbow
+func give_crossbow(count: int) -> void:
+	bolts += count
+
+
+func _shoot(up: bool) -> void:
+	bolts -= 1
+	_atk_cd = 0.3
+	var bolt: Area2D = load("res://scripts/bolt.gd").new()
+	bolt.dir = Vector2.UP if up else Vector2(facing, 0)
+	bolt.damage = BOLT_DAMAGE
+	bolt.position = global_position + (Vector2(facing * 15, -190) if up else Vector2(facing * 70, -100))
+	get_parent().add_child(bolt)
+	art.play("attack", true)
+	Game.sfx("slash", 1.6, -6.0)
+	_fx("puff", bolt.position)
+	if bolts == 0:
+		get_tree().call_group("flutte_level", "toast", "Out of bolts - back to the staff!")
+
+
+# ---------------------------------------------------------------- flying between levels
+## the catapult: hop into the basket as a ball, then get flung up out of the level
+func launch_from(basket: Vector2, catapult: Node = null) -> void:
+	controls_locked = true
+	set_ball(true)
+	_scripted = true
+	velocity = Vector2.ZERO
+	facing = 1
+	var start := global_position
+	var tw := create_tween()
+	tw.tween_method(func(t: float): global_position = start.lerp(basket, t) + Vector2(0, -1.6 * M * 4.0 * t * (1.0 - t)), 0.0, 1.0, 0.45)
+	tw.tween_interval(0.35)
+	tw.tween_callback(func():
+		if catapult and catapult.has_method("fire"):
+			catapult.call("fire")
+		Game.sfx("boss", 1.7, -4.0)
+		Game.shake(12.0)
+		_fx("ring", global_position))
+	var top := basket + Vector2(16.0 * M, -20.0 * M)
+	tw.tween_method(func(t: float): global_position = basket.lerp(top, t) + Vector2(0, -6.0 * M * 4.0 * t * (1.0 - t)), 0.0, 1.0, 1.3).set_ease(Tween.EASE_IN)
+
+
+## the start of a sky level: arrive flying in as a ball and land on `land`
+func arrive_from(start: Vector2, land: Vector2) -> void:
+	controls_locked = true
+	set_ball(true, true)
+	_scripted = true
+	velocity = Vector2.ZERO
+	facing = 1
+	global_position = start
+	var tw := create_tween()
+	tw.tween_interval(0.5)
+	tw.tween_method(func(t: float): global_position = start.lerp(land, t) + Vector2(0, -5.0 * M * 4.0 * t * (1.0 - t)), 0.0, 1.0, 1.0).set_ease(Tween.EASE_OUT)
+	tw.tween_callback(func():
+		_scripted = false
+		controls_locked = false
+		velocity = Vector2(3.0 * M, 0.0)
+		_squash = Vector2(1.35, 0.7)
+		_last_safe = land
+		Game.shake(8.0)
+		Game.sfx("land", 0.8, -6.0)
+		_fx("puff", land))
+
+
+## a small crossbow drawn in his hands while he has bolts
+class Bow extends Node2D:
+	func _draw() -> void:
+		var wood := Color(0.45, 0.25, 0.1)
+		var light := Color(0.75, 0.5, 0.25)
+		draw_line(Vector2(-30, 4), Vector2(34, 4), wood, 10.0)              # stock
+		draw_line(Vector2(-30, 2), Vector2(34, 2), light, 4.0)
+		draw_arc(Vector2(20, 4), 30.0, -1.2, 1.2, 16, Color(0.3, 0.15, 0.05), 7.0)   # bow limbs
+		draw_line(Vector2(31, -24), Vector2(12, 4), Color(0.95, 0.95, 0.85), 2.0)   # string
+		draw_line(Vector2(31, 32), Vector2(12, 4), Color(0.95, 0.95, 0.85), 2.0)
+		draw_line(Vector2(14, 4), Vector2(52, 4), Color(0.8, 0.8, 0.85), 3.0)       # loaded bolt
+		draw_colored_polygon(PackedVector2Array([Vector2(52, -2), Vector2(62, 4), Vector2(52, 10)]), Color(0.85, 0.85, 0.9))

@@ -145,6 +145,12 @@ class HudDraw extends Control:
 			var a: float = 0.6 + 0.4 * sin(h._t * 4.0)
 			draw_string_outline(font, Vector2(bx - 90, by + 62), "HEAL READY! hold HEAL", HORIZONTAL_ALIGNMENT_LEFT, -1, 24, 6, Color(0.1, 0.3, 0.1, a))
 			draw_string(font, Vector2(bx - 90, by + 62), "HEAL READY! hold HEAL", HORIZONTAL_ALIGNMENT_LEFT, -1, 24, Color(0.8, 1.0, 0.6, a))
+		# crossbow bolts (under the health bar) while Flute has the crossbow
+		var pl = h.get_tree().get_first_node_in_group("player")
+		if pl and int(pl.get("bolts")) > 0:
+			var ct := "CROSSBOW  x %d" % int(pl.get("bolts"))
+			draw_string_outline(font, Vector2(x0, y0 + hh + 42), ct, HORIZONTAL_ALIGNMENT_LEFT, -1, 30, 8, Color(0.35, 0.15, 0.05))
+			draw_string(font, Vector2(x0, y0 + hh + 42), ct, HORIZONTAL_ALIGNMENT_LEFT, -1, 30, Color(1, 0.9, 0.6))
 		# boss bar along the bottom
 		if h._boss_on:
 			var bw := size.x * 0.5

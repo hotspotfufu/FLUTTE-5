@@ -3,8 +3,9 @@ extends Node2D
 ## The painting is repeated side by side (every second copy mirrored, so the edges
 ## match) to make a long stage that scrolls left -> right. Invisible floors and
 ## one-way platforms are laid exactly over the painted ones; enemies, lanterns and
-## bamboo are placed along the way; a GOAL gate waits at the end. Level 5 is the
-## boss fight with Claus the Bear.
+## bamboo are placed along the way; a GOAL gate waits at the end. Level 1 ends with a
+## bamboo catapult that flings Flute up to CLOUD ISLES (a "sky" level built from the
+## 3D island models instead of a painting). The last level is the boss fight with Claus the Bear.
 ##
 ## TO EDIT A LEVEL: every number in LEVELS is a PIXEL position in that level's
 ## painting (x from the left, y from the top), so you can read them straight off
@@ -23,7 +24,7 @@ const LEVELS := [
 	{
 		# ONE continuous stage painted as a single panorama (no mirrored copies).
 		# Numbers are pixels in level1_panorama.png (2170 x 725).
-		"name": "LANTERN GARDEN", "sub": "Dash, jump and slash your way to the GOAL!",
+		"name": "LANTERN GARDEN", "sub": "Dash, jump and slash your way to the catapult!",
 		"img": "level1_panorama.png", "single": true, "k": 2.75, "h": 725,
 		"ground": 482, "floor": true, "min_x": 8, "max_x": 2160, "spawn": 110,
 		# solid ground you walk on: [x_left, x_right, y_top]
@@ -42,9 +43,37 @@ const LEVELS := [
 			["ninja", 640, 483, "patrol"], ["ninja", 1000, 440, "guard"], ["ninja", 1210, 472, "patrol"],
 			["ninja", 1500, 390, "guard"], ["ninja", 1660, 487, "patrol"], ["ninja", 2040, 320, "guard"],
 		]],
-		"goal": [2050, 320],          # the GOAL gate stands on top of the last tall block
+		"launcher": [2060, 320],      # the bamboo catapult on the last tall block flings Flute to the sky level
 		"lanterns": [[560, 483], [1330, 487], [1900, 487]],
 		"bamboo": [[300, 268, 3], [800, 398, 3], [950, 400, 3], [1135, 365, 3], [1610, 358, 3], [1790, 340, 3], [2040, 320, 4], [700, 483, 4]],
+	},
+	{
+		# SKY LEVEL, laid out like the reference picture: start on the long island at the
+		# top-left, then work DOWN - drop off its left end to the middle island and the little
+		# islands at the bottom, or off its right end to the climbing island (crossbow up there),
+		# and roll down the big ramp on the bottom-right to the GOAL.
+		# Numbers here are METRES, not painting pixels (Flute is about 2 m tall).
+		#   "islands"  [picture, x_left, y_top, width, mirrored, tilt_degrees]  - walkable tops: ISLANDS below
+		#   "waves"    enemies [kind, x, y]      "lanterns" [x, y_of_floor]      "bamboo" [x, y, how_many]
+		#   "crossbow" where the crossbow pick-up floats            "goal" where the GOAL gate stands
+		"name": "CLOUD ISLES", "sub": "Work your way down the islands - press BALL to roll!",
+		"sky": true, "length": 52.2, "h": 36.4, "ground": 35.4, "floor": false,
+		"min_x": 0.5, "max_x": 51.7, "spawn": 9.38,
+		"islands": [
+			["isle_garden", 2.19, 3.32, 25.72, false, 0.0],
+			["isle_slope_a", 26.19, 7.96, 25.06, true, 4.0],
+			["isle_blossom_a", 1.19, 15.19, 18.75, false, 0.0],
+			["isle_chunk", 1.09, 23.64, 10.78, false, 0.0],
+			["isle_plain", 14.38, 24.36, 5.5, false, 0.0],
+			["isle_chunk", 20.88, 23.49, 5.84, false, 0.0],
+			["isle_slope_b", 27.34, 18.52, 24.69, false, 4.5],
+		],
+		"plats": [],
+		"waves": [[["floater", 17.5, 5.09], ["floater", 25.0, 4.79], ["floater", 36.88, 12.08], ["floater", 45.31, 10.51], ["floater", 10.31, 15.72], ["floater", 13.12, 14.85], ["floater", 23.75, 21.55], ["floater", 34.38, 20.71], ["floater", 43.12, 23.28]]],
+		"lanterns": [[14.38, 7.5], [40.62, 13.99], [6.25, 18.02], [39.06, 24.77]],
+		"bamboo": [[7.81, 7.45, 3], [21.88, 7.45, 3], [31.25, 15.11, 4], [48.44, 12.73, 3], [15.0, 17.93, 4], [6.25, 24.86, 3], [17.12, 24.75, 3], [23.75, 24.15, 3], [31.25, 22.26, 3], [45.31, 26.24, 4]],
+		"crossbow": [46.88, 11.98],
+		"goal": [50.0, 26.41],
 	},
 	{
 		"name": "LILY POND", "sub": "Fell in the pond? Swim! Tap JUMP to paddle and hop back out",
@@ -95,6 +124,19 @@ const LEVELS := [
 	},
 ]
 
+## The floating islands of sky levels: pictures rendered from the 3D island models
+## (art/islands/NAME.png). "surface" is the walkable top as [x, y] fractions of the picture
+## (0..1 from its left / top edge); invisible one-way slopes are laid along it.
+const ISLANDS := {
+	"isle_garden": {"w": 1024, "h": 332, "surface": [[0.0547, 0.4854], [0.1094, 0.4887], [0.165, 0.4922], [0.2207, 0.4951], [0.2764, 0.4976], [0.332, 0.4994], [0.3877, 0.5007], [0.4434, 0.5015], [0.499, 0.5017], [0.5547, 0.5014], [0.6104, 0.5005], [0.666, 0.499], [0.7217, 0.497], [0.7773, 0.4945], [0.833, 0.4914], [0.8887, 0.4877], [0.9443, 0.4861]]},
+	"isle_plain": {"w": 1024, "h": 244, "surface": [[0.0547, 0.2582], [0.1094, 0.2669], [0.165, 0.2757], [0.2207, 0.2832], [0.2764, 0.2893], [0.332, 0.294], [0.3877, 0.2973], [0.4434, 0.2993], [0.499, 0.2999], [0.5547, 0.2992], [0.6104, 0.2971], [0.666, 0.2936], [0.7217, 0.2888], [0.7773, 0.2826], [0.833, 0.275], [0.8887, 0.2676], [0.9443, 0.2676]]},
+	"isle_blossom_a": {"w": 1024, "h": 254, "surface": [[0.0547, 0.5318], [0.1094, 0.5554], [0.165, 0.5772], [0.2207, 0.5952], [0.2764, 0.6097], [0.332, 0.6205], [0.3877, 0.6276], [0.4434, 0.6311], [0.499, 0.631], [0.5547, 0.6272], [0.6104, 0.6197], [0.666, 0.6086], [0.7217, 0.5939], [0.7773, 0.5755], [0.833, 0.5535], [0.8887, 0.5278], [0.9443, 0.5188]]},
+	"isle_blossom_b": {"w": 1024, "h": 298, "surface": [[0.0547, 0.4455], [0.1094, 0.4838], [0.165, 0.5199], [0.2207, 0.5504], [0.2764, 0.5752], [0.332, 0.5944], [0.3877, 0.608], [0.4434, 0.616], [0.499, 0.6183], [0.5547, 0.615], [0.6104, 0.6061], [0.666, 0.5915], [0.7217, 0.5713], [0.7773, 0.5455], [0.833, 0.514], [0.8887, 0.4769], [0.9443, 0.4517]]},
+	"isle_slope_a": {"w": 1024, "h": 356, "surface": [[0.0547, 0.3516], [0.1094, 0.3706], [0.165, 0.3988], [0.2207, 0.4332], [0.2764, 0.4722], [0.332, 0.5142], [0.3877, 0.5578], [0.4434, 0.6014], [0.499, 0.6436], [0.5547, 0.6826], [0.6104, 0.7171], [0.666, 0.7455], [0.7217, 0.7663], [0.7773, 0.7779], [0.833, 0.7788], [0.8887, 0.7675], [0.9443, 0.7518]]},
+	"isle_slope_b": {"w": 1024, "h": 345, "surface": [[0.0547, 0.3623], [0.1094, 0.3816], [0.165, 0.4089], [0.2207, 0.4421], [0.2764, 0.4798], [0.332, 0.5203], [0.3877, 0.562], [0.4434, 0.6036], [0.499, 0.6433], [0.5547, 0.6796], [0.6104, 0.7111], [0.666, 0.736], [0.7217, 0.7529], [0.7773, 0.7603], [0.833, 0.7565], [0.8887, 0.7401], [0.9443, 0.7314]]},
+	"isle_chunk": {"w": 1024, "h": 384, "surface": [[0.0547, 0.2385], [0.1094, 0.244], [0.165, 0.2532], [0.2207, 0.2622], [0.2764, 0.2711], [0.332, 0.2799], [0.3877, 0.2884], [0.4434, 0.2969], [0.499, 0.3051], [0.5547, 0.3132], [0.6104, 0.3212], [0.666, 0.3289], [0.7217, 0.3366], [0.7773, 0.3416], [0.833, 0.3416], [0.8887, 0.3416], [0.9443, 0.3416]]},
+}
+
 const ENEMY_KINDS := {"ninja": "ninja", "mushroom": "snail", "snail": "snail", "spider": "spider", "floater": "floater"}
 
 var level_index := 0
@@ -115,6 +157,8 @@ var _boss: Node
 var _boss_started := false
 var _done := false
 var _ending := false
+var _sky := false
+var _sky_bg: Sprite2D
 
 
 func _ready() -> void:
@@ -122,20 +166,28 @@ func _ready() -> void:
 	level_index = clampi(level_index, 0, LEVELS.size() - 1)
 	_d = LEVELS[level_index]
 	_single = bool(_d.get("single", false))
+	_sky = bool(_d.get("sky", false))
 	if _d.has("k"):
 		K = float(_d["k"])
+	if _sky:
+		K = M                         # sky levels are measured in metres
 	# older one-screen paintings are repeated (4 copies) to make a long stage;
 	# "single" levels are one continuous panorama
-	_segs = 1 if (_d.has("boss_px") or _single) else maxi(4, (_d["waves"] as Array).size())
+	_segs = 1 if (_d.has("boss_px") or _single or _sky) else maxi(4, (_d["waves"] as Array).size())
 	if _single:
 		_img_w = float((load("res://art/levels/" + str(_d["img"])) as Texture2D).get_width())
+	if _sky:
+		_img_w = float(_d["length"])
 	size_px = Vector2(_segs * _img_w * K, float(_d["h"]) * K)
 	_ground_y = _py(float(_d["ground"]))
 	_start_x = _seg_x(0, float(_d["min_x"]))
 	var last := _segs - 1
 	_end_x = _seg_x(last, float(_d["min_x"]) if last % 2 == 1 else float(_d["max_x"]))
 
-	_build_paintings()
+	if _sky:
+		_build_sky()
+	else:
+		_build_paintings()
 	_build_collision()
 	var fx: Node2D = load("res://scripts/fx.gd").new()
 	add_child(fx)
@@ -158,6 +210,8 @@ func _ready() -> void:
 	add_child(cam)
 	cam.make_current()
 	cam.snap()
+	if _sky:
+		_arrive_by_air()
 
 	hud = load("res://scripts/hud.gd").new()
 	add_child(hud)
@@ -292,6 +346,9 @@ func _build_collision() -> void:
 	_box(Rect2(_end_x, -2000, 200, size_px.y + 4000), false)
 	if _d.has("ceil_px"):
 		_box(Rect2(-1000, _py(float(_d["ceil_px"])) - 200, size_px.x + 2000, 200), false)
+	if _sky:
+		for item in _d["islands"]:
+			_island_collision(item)
 	for seg in _segs:
 		for pl in _d["plats"]:
 			var a: Array = pl
@@ -305,7 +362,9 @@ func _build_collision() -> void:
 # ------------------------------------------------------------------ actors
 func _spawn_player() -> void:
 	var spawn := Vector2(_px(float(_d["spawn"])), _ground_at(float(_d["spawn"])) - 4)
-	if not bool(_d["floor"]):
+	if _sky:
+		spawn.y = _island_top(float(_d["spawn"])) - 4
+	elif not bool(_d["floor"]):
 		spawn.y = _py(870.0) - 4
 	player = load("res://scripts/player.gd").new()
 	player.position = spawn
@@ -341,7 +400,10 @@ func _place_enemies() -> void:
 			n.kind = ENEMY_KINDS.get(str(e[0]), "snail")
 			if e.size() > 3:
 				n.role = str(e[3])
-			if n.kind == "floater":
+			if n.kind == "floater" and _sky:
+				n.bound_min = pos - Vector2(5.0 * M, 3.0 * M)
+				n.bound_max = pos + Vector2(5.0 * M, 2.5 * M)
+			elif n.kind == "floater":
 				var a := _seg_x(seg, float(_d["min_x"]))
 				var b := _seg_x(seg, float(_d["max_x"]))
 				n.bound_min = Vector2(minf(a, b) + 30, _py(float(_d.get("ceil_px", 100))) + 80)
@@ -373,6 +435,18 @@ func _spawn_props() -> void:
 
 
 func _build_goal() -> void:
+	if _d.has("crossbow"):
+		var cb: Node2D = load("res://scripts/props.gd").new()
+		cb.kind = "crossbow"
+		cb.position = Vector2(_px(float(_d["crossbow"][0])), _py(float(_d["crossbow"][1])))
+		add_child(cb)
+	if _d.has("launcher"):
+		# end of the stage: a bamboo catapult instead of the GOAL gate
+		var c: Node2D = load("res://scripts/props.gd").new()
+		c.kind = "catapult"
+		c.position = Vector2(_px(float(_d["launcher"][0])), _py(float(_d["launcher"][1])))
+		add_child(c)
+		return
 	var g: Node2D = load("res://scripts/props.gd").new()
 	g.kind = "goal"
 	var y := _ground_y if bool(_d["floor"]) else _py(870.0)
@@ -396,6 +470,8 @@ func drop_bamboo(at: Vector2, count: int) -> void:
 
 
 func _process(_delta: float) -> void:
+	if _sky_bg and cam:
+		_scroll_sky()
 	if player == null or not is_instance_valid(player):
 		return
 	# fell below the world: back to safe ground
@@ -427,6 +503,19 @@ func reach_goal() -> void:
 		tw.tween_callback(func(): Game.goto_level(level_index + 1))
 	else:
 		tw.tween_callback(show_ending)
+
+
+## the catapult at the end of a level: Flute curls into his ball, hops into the
+## basket and is flung up into the next level (it starts with him landing from the air)
+func launch_catapult(catapult: Node2D) -> void:
+	if _done or player.dead:
+		return
+	_done = true
+	hud.area_title("TO THE CLOUDS!", "")
+	player.call("launch_from", catapult.call("basket_pos"), catapult)
+	var tw := create_tween()
+	tw.tween_interval(2.3)
+	tw.tween_callback(func(): Game.goto_level(level_index + 1))
 
 
 func toast(text: String) -> void:
@@ -465,3 +554,114 @@ func show_ending() -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if _ending and has_meta("ending_ready") and (event is InputEventKey or event is InputEventScreenTouch or event is InputEventMouseButton or event is InputEventJoypadButton) and event.is_pressed():
 		get_tree().reload_current_scene()
+
+
+# ------------------------------------------------------------------ sky levels
+func _island_size(item: Array) -> Vector2:
+	var info: Dictionary = ISLANDS[str(item[0])]
+	var w := float(item[3]) * M
+	return Vector2(w, w * float(info["h"]) / float(info["w"]))
+
+
+## the walkable top of one island as world points, left to right
+func _island_surface(item: Array) -> PackedVector2Array:
+	var info: Dictionary = ISLANDS[str(item[0])]
+	var sz := _island_size(item)
+	var left := float(item[1]) * M
+	var top := float(item[2]) * M
+	var flip := bool(item[4])
+	var tilt := _island_tilt(item)
+	var pts := PackedVector2Array()
+	for p in info["surface"]:
+		var u := float(p[0])
+		if flip:
+			u = 1.0 - u
+		pts.append(Vector2(left, top) + Vector2(u * sz.x, float(p[1]) * sz.y).rotated(tilt))
+	if flip:
+		pts.reverse()
+	return pts
+
+
+## optional 6th number: the island is turned this many degrees (clockwise) around its top-left corner
+func _island_tilt(item: Array) -> float:
+	return deg_to_rad(float(item[5])) if item.size() > 5 else 0.0
+
+
+## world y of the highest island top under metre-x (or the bottom of the level)
+func _island_top(x_m: float) -> float:
+	var x := x_m * M
+	var best := size_px.y
+	for item in _d["islands"]:
+		var pts := _island_surface(item)
+		for i in pts.size() - 1:
+			if x >= pts[i].x and x <= pts[i + 1].x:
+				var k := (x - pts[i].x) / maxf(1.0, pts[i + 1].x - pts[i].x)
+				best = minf(best, lerpf(pts[i].y, pts[i + 1].y, k))
+	return best
+
+
+func _build_sky() -> void:
+	# the sky picture fills the screen behind everything and drifts slowly (parallax)
+	_sky_bg = Sprite2D.new()
+	_sky_bg.texture = load("res://art/levels/cloud_sky.png")
+	_sky_bg.centered = false
+	_sky_bg.region_enabled = true
+	_sky_bg.texture_repeat = CanvasItem.TEXTURE_REPEAT_MIRROR
+	_sky_bg.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	_sky_bg.z_index = -60
+	add_child(_sky_bg)
+	for item in _d["islands"]:
+		var a: Array = item
+		var info: Dictionary = ISLANDS[str(a[0])]
+		var tex: Texture2D = load("res://art/islands/%s.png" % a[0])
+		var sz := _island_size(a)
+		var sp := Sprite2D.new()
+		sp.texture = tex
+		sp.centered = false
+		sp.flip_h = bool(a[4])
+		sp.scale = Vector2.ONE * (sz.x / float(info["w"]))
+		sp.position = Vector2(float(a[1]) * M, float(a[2]) * M)
+		sp.rotation = _island_tilt(a)
+		sp.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+		sp.z_index = -40
+		add_child(sp)
+		# gentle bobbing, like they float on the wind
+		var tw := sp.create_tween().set_loops()
+		var base := sp.position
+		var amp := 3.0 + fmod(float(a[1]), 3.0)
+		tw.tween_property(sp, "position", base + Vector2(0, amp), 2.2 + fmod(float(a[1]), 1.3)).set_trans(Tween.TRANS_SINE)
+		tw.tween_property(sp, "position", base, 2.2 + fmod(float(a[1]), 1.3)).set_trans(Tween.TRANS_SINE)
+
+
+func _scroll_sky() -> void:
+	var tex := _sky_bg.texture
+	var view := get_viewport_rect().size / cam.zoom
+	var centre := cam.get_screen_center_position()
+	var k := view.y / float(tex.get_height())
+	_sky_bg.scale = Vector2(k, k)
+	_sky_bg.position = centre - view * 0.5
+	_sky_bg.region_rect = Rect2(centre.x * 0.12 / k, 0, view.x / k + 2.0, float(tex.get_height()))
+
+
+## one-way slopes along an island's walkable top (Flute can jump up through them)
+func _island_collision(item: Array) -> void:
+	var pts := _island_surface(item)
+	var body := StaticBody2D.new()
+	body.collision_layer = 1
+	body.collision_mask = 0
+	for i in pts.size() - 1:
+		var cs := CollisionShape2D.new()
+		var poly := ConvexPolygonShape2D.new()
+		var a := pts[i]
+		var b := pts[i + 1]
+		poly.set_point_cloud(PackedVector2Array([a, b, b + Vector2(0, 26), a + Vector2(0, 26)]))
+		cs.shape = poly
+		cs.one_way_collision = true
+		body.add_child(cs)
+	add_child(body)
+
+
+## start of a sky level: Flute arrives flying in from below as a ball and lands on the first island
+func _arrive_by_air() -> void:
+	var land := player.global_position
+	player.call("arrive_from", land + Vector2(-9.0 * M, 2.0 * M), land)
